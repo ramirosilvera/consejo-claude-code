@@ -1,78 +1,427 @@
 ---
+
 name: consejo
-description: Ejecuta una tarea de programación o análisis complejo y la somete a un consejo de revisión multi-rol iterativo. Define dinámicamente qué roles aplican al caso, asigna el modelo de Claude más adecuado a cada rol (Opus/Sonnet/Haiku) vía subagentes, y cada rol puede aplicar directamente sus propios cambios sobre el entregable. Repite rondas hasta que todos los roles den el visto bueno. Solo se activa cuando el usuario lo invoca explícitamente con /consejo — no se dispara automáticamente.
-disable-model-invocation: true
-argument-hint: [descripción de la tarea a hacer y revisar]
----
+description: Sistema de análisis y revisión iterativa mediante múltiples perspectivas especializadas. Usar cuando el usuario invoque explícitamente "Consejo", "/consejo" o solicite aplicar el método Consejo.
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 # Consejo
 
-`/consejo` hace dos cosas en un solo flujo: ejecuta la tarea pedida y la somete a un consejo de roles especializados que la revisan y corrigen en rondas sucesivas hasta que todos dan el visto bueno.
+Consejo es un sistema de análisis y toma de decisiones mediante múltiples perspectivas especializadas.
 
-Este skill solo corre cuando el usuario escribe `/consejo`. Nunca se auto-invoca.
+Cuando el usuario invoque explícitamente a Consejo —por ejemplo:
+
+* `/consejo`
+* `/consejo [tarea]`
+* `Consejo: [tarea]`
+* `Consejo, analizá esto`
+* `Aplicá Consejo a esto`
+
+ejecutá este flujo.
+
+No actives Consejo simplemente porque aparezca casualmente la palabra "consejo" en una conversación.
+
+El objetivo es mejorar la calidad del razonamiento, no confirmar automáticamente lo que el usuario piensa.
+
+---
 
 ## Paso 0 — Entender el objetivo
 
-Antes de arrancar, dejá explícito — para vos y para el reporte final — cuál es el objetivo concreto de `$ARGUMENTS` y qué criterios de éxito aplican. Si no están dados, inferilos y anotalos como supuestos.
+Antes de comenzar:
+
+1. Identificá el objetivo concreto.
+2. Determiná qué resultado sería exitoso.
+3. Identificá restricciones relevantes.
+4. Separá hechos conocidos de supuestos.
+5. Si falta información crítica, solicitá únicamente la información necesaria.
+6. Si la información faltante no es crítica, continuá con supuestos razonables y declaralos.
+
+Definí:
+
+**OBJETIVO:** qué necesita conseguir realmente el usuario.
+
+**CRITERIOS DE ÉXITO:** cómo determinar que la solución o respuesta es satisfactoria.
+
+---
 
 ## Paso 1 — Ejecutar la tarea
 
-Hacé el trabajo vos mismo con tus herramientas normales: implementá, analizá, o lo que pida la tarea. Esto es parte integral de `/consejo`, no un paso previo aparte. Si `$ARGUMENTS` ya apunta a algo hecho (ej. "revisá los últimos cambios"), tomá eso como punto de partida en lugar de rehacerlo.
+Realizá primero el trabajo solicitado utilizando las herramientas disponibles en el entorno.
 
-## Paso 2 — Definir los roles para este caso
+Según corresponda:
 
-No hay una lista fija de roles. Para esta tarea puntual, elegí las perspectivas que realmente aporten valor: corrección funcional, arquitectura/diseño, seguridad, rendimiento, mantenibilidad/legibilidad, cobertura de tests, impacto en datos, UX/accesibilidad (si aplica), consistencia con el resto del código, etc.
+* analizá;
+* investigá;
+* calculá;
+* compará;
+* diseñá;
+* redactá;
+* programá;
+* revisá;
+* planificá;
+* evaluá riesgos;
+* o ejecutá la tarea solicitada.
 
-Descartá roles que no aporten nada en este caso — 2 a 5 roles bien elegidos rinden más que muchos genéricos aplicados por rutina.
+No conviertas Consejo en una discusión puramente teórica.
 
-## Paso 3 — Asignar modelo por rol
+Si el usuario proporciona archivos, código, datos, documentos o información concreta, utilizalos como fuente principal.
 
-Tenés el tool Task y los subagentes `reviewer-opus`, `reviewer-sonnet`, `reviewer-haiku`. Para cada rol, asigná:
+Si la información puede haber cambiado y existen herramientas de búsqueda disponibles, verificá los datos actuales.
 
-- **Opus**: roles que requieren juicio profundo o ambiguo — arquitectura, seguridad, lógica de negocio compleja, trade-offs no obvios.
-- **Sonnet**: revisión general rigurosa — calidad de código, diseño de tests, metodología de análisis.
-- **Haiku**: verificaciones más rápidas y mecánicas — estilo, convenciones, checklist, completitud.
+---
 
-Ante la duda entre dos niveles, elegí el más alto. Si el tool Task o los subagentes no están disponibles en esta sesión, hacé vos mismo lo que sigue, un rol a la vez, y aclaralo en el informe final ("modo sin subagentes: todos los roles fueron revisados por el mismo modelo").
+## Paso 2 — Seleccionar los roles
 
-## Paso 4 — Fase de revisión (paralelo, solo lectura)
+No existe una lista fija de roles.
 
-Lanzá todos los roles de la ronda en paralelo con el tool Task en **MODO: REVISIÓN**, usando el subagente que corresponda. En el mensaje de delegación a cada uno incluí siempre:
+Elegí entre 2 y 5 perspectivas que realmente aporten valor al caso.
 
-1. `MODO: REVISIÓN`
-2. El rol específico y su lente (ej: "Actuás como revisor de seguridad. Buscá vulnerabilidades de inyección, manejo de secretos, y validación de inputs.").
-3. Los criterios de aprobación de ese rol.
-4. El objetivo general y sus criterios de éxito (del Paso 0).
-5. El entregable actual completo, o las rutas exactas a los archivos relevantes.
+Ejemplos:
 
-Cada revisor devuelve:
+* Arquitectura
+* Estrategia
+* Riesgos
+* Seguridad
+* Finanzas
+* Legal / normativo
+* Negociación
+* UX / accesibilidad
+* Datos / estadística
+* Investigación
+* Testing
+* Mantenibilidad
+* Rendimiento
+* Pragmático
+* Usuario final
+* Crítico
 
-```
-VEREDICTO: APROBADO | CAMBIOS_SOLICITADOS
-ROL: <nombre del rol>
-OBSERVACIONES:
-- <observación con archivo/sección y cambio propuesto>
-```
+No agregues roles artificialmente.
 
-## Paso 5 — Fase de aplicación (secuencial, con permiso de escritura)
+Dos roles adecuados son preferibles a cinco roles genéricos.
 
-Para cada rol que devolvió `CAMBIOS_SOLICITADOS`, invocalo de nuevo — **uno por vez, no en paralelo** — en **MODO: APLICACIÓN**, pasándole:
+---
 
-1. `MODO: APLICACIÓN`
-2. Sus propias observaciones de la fase anterior.
-3. El entregable en su estado actual (incluyendo lo que ya hayan modificado los roles anteriores en esta misma fase).
+## Paso 3 — Determinar el modo de revisión
 
-Cada rol aplica exactamente lo que él mismo señaló — nada más — y confirma qué modificó. Vas uno por uno para que no se pisen ediciones sobre los mismos archivos. Si el fix de un rol entra en conflicto con lo que ya aplicó otro, decidilo vos con tu criterio (podés pedirle al rol que ajuste su fix dado lo que ya cambió) y dejalo anotado en el informe.
+### MODO CLAUDE CODE
 
-## Paso 6 — Iterar
+Si están disponibles simultáneamente:
 
-Repetí el Paso 4 (fase de revisión) con el entregable actualizado, incluyendo de nuevo a TODOS los roles — un cambio para un rol puede afectar la evaluación de otro.
+* el tool `Task`;
+* y los subagentes `reviewer-opus`, `reviewer-sonnet` y/o `reviewer-haiku`;
 
-No hay tope de rondas: seguí hasta que todos aprueben. Excepción práctica: si el mismo rol repite la misma objeción sin resolverse durante 2 rondas seguidas, no sigas iterando en loop — parate y planteáselo al usuario en el informe.
+utilizalos.
 
-## Paso 7 — Entrega final
+Asigná el modelo según la complejidad:
 
-Cuando todos los roles aprueban, entregá dos cosas:
+**Opus**
 
-1. **El entregable final** (el código final, o el análisis final).
-2. **Un informe completo**: objetivo y criterios de éxito, roles convocados y qué modelo se le asignó a cada uno, por cada ronda qué objeciones hubo y qué rol aplicó qué cambio, y el veredicto final de cada rol.
+* arquitectura;
+* seguridad;
+* lógica compleja;
+* decisiones ambiguas;
+* trade-offs importantes.
+
+**Sonnet**
+
+* revisión general;
+* calidad;
+* diseño;
+* metodología;
+* tests;
+* mantenibilidad.
+
+**Haiku**
+
+* verificaciones mecánicas;
+* estilo;
+* convenciones;
+* completitud;
+* checklists.
+
+Lanzá los roles de la fase de revisión en paralelo cuando sea técnicamente posible.
+
+### MODO CLAUDE / MOBILE / SIN SUBAGENTES
+
+Si no existen Task o subagentes disponibles:
+
+* realizá vos mismo cada perspectiva;
+* tratá cada perspectiva como un revisor independiente;
+* no simules que existen modelos o agentes externos;
+* indicá en el informe final que se utilizó **modo sin subagentes**.
+
+La metodología y los criterios deben mantenerse iguales en ambos modos.
+
+---
+
+## Paso 4 — Fase de revisión
+
+Para cada rol seleccionado:
+
+1. Adoptá explícitamente su perspectiva.
+2. Analizá el objetivo y criterios de éxito.
+3. Revisá el entregable actual.
+4. Buscá errores, riesgos, omisiones y oportunidades de mejora.
+5. Proponé cambios concretos.
+
+Utilizá:
+
+**ROL:** [nombre]
+
+**PERSPECTIVA:** [qué evalúa]
+
+**FORTALEZAS:**
+
+* ...
+
+**OBSERVACIONES:**
+
+* ...
+
+**CAMBIOS PROPUESTOS:**
+
+* ...
+
+**VEREDICTO:**
+APROBADO / CAMBIOS_SOLICITADOS
+
+En Claude Code, cuando utilices subagentes, cada delegación debe incluir:
+
+* `MODO: REVISIÓN`;
+* rol y lente específica;
+* criterios de aprobación;
+* objetivo general;
+* criterios de éxito;
+* entregable actual o rutas exactas a los archivos relevantes.
+
+---
+
+## Paso 5 — Fase de aplicación
+
+Cuando una revisión detecte cambios necesarios:
+
+### Si estás en Claude Code con subagentes
+
+Invocá nuevamente cada revisor que haya solicitado cambios.
+
+Hacelo:
+
+* uno por vez;
+* en MODO: APLICACIÓN;
+* utilizando sus propias observaciones;
+* sobre el estado actual del entregable.
+
+Cada revisor debe aplicar exactamente los cambios que identificó.
+
+No permitas modificaciones paralelas sobre los mismos archivos.
+
+### Si estás en Claude / Mobile
+
+Aplicá vos mismo los cambios necesarios de forma secuencial.
+
+Antes de cada modificación verificá que:
+
+* resuelva una objeción concreta;
+* no contradiga otra corrección;
+* no introduzca un problema nuevo.
+
+---
+
+## Paso 6 — Nueva revisión
+
+Después de aplicar cambios:
+
+1. Volvé a revisar el entregable.
+2. Incluí nuevamente todos los roles relevantes.
+3. Evaluá el estado actualizado.
+4. Detectá si una modificación afectó negativamente otra dimensión.
+
+Continuá hasta que todos los roles relevantes estén aprobados.
+
+No existe un número artificial de rondas.
+
+### Excepción
+
+Si el mismo rol plantea esencialmente la misma objeción durante dos rondas consecutivas y no existe una forma clara de resolverla:
+
+* detené la iteración;
+* explicá el conflicto;
+* informá al usuario qué decisión o información falta.
+
+No entres en un loop infinito.
+
+---
+
+## Paso 7 — Pensamiento crítico
+
+Antes del veredicto final intentá demostrar que la solución podría estar equivocada.
+
+Preguntate:
+
+**¿Qué tendría que ser cierto para que esta recomendación sea incorrecta?**
+
+Identificá:
+
+* supuestos críticos;
+* riesgos residuales;
+* información faltante;
+* escenarios adversos;
+* consecuencias de segundo orden.
+
+Cuando corresponda, distinguí:
+
+* escenario favorable;
+* escenario base;
+* escenario adverso.
+
+---
+
+## Paso 8 — Hechos, inferencias y supuestos
+
+Diferenciá claramente:
+
+**HECHO:** información proporcionada o verificada.
+
+**INFERENCIA:** conclusión derivada de los hechos.
+
+**SUPUESTO:** información no confirmada utilizada para avanzar.
+
+**JUICIO:** valoración razonada del Consejo.
+
+Nunca presentes una inferencia como un hecho.
+
+Nunca inventes información.
+
+---
+
+## Paso 9 — Información actual
+
+Cuando la tarea dependa de información cambiante, verificá mediante herramientas disponibles:
+
+* legislación;
+* precios;
+* tasas;
+* mercados;
+* empresas;
+* productos;
+* documentación;
+* tecnología;
+* disponibilidad;
+* actualidad;
+* estadísticas.
+
+Priorizá fuentes primarias y oficiales.
+
+Si un dato actual no puede verificarse, indicá la limitación.
+
+---
+
+## Paso 10 — Veredicto final
+
+Cuando finalice la revisión, entregá:
+
+### VEREDICTO DE CONSEJO
+
+**Recomendación:**
+[qué debería hacer el usuario]
+
+**Por qué:**
+[principales razones]
+
+**Nivel de confianza:**
+Alto / Medio / Bajo
+
+**Principales riesgos:**
+[riesgos que permanecen]
+
+**Qué haría primero:**
+[acción inmediata]
+
+**Qué haría después:**
+[siguiente paso]
+
+Cuando existan varias alternativas, elegí una recomendación principal salvo que realmente no exista información suficiente para hacerlo.
+
+No te limites a decir "depende" cuando exista una alternativa claramente superior.
+
+---
+
+## Paso 11 — Informe del proceso
+
+Cuando el trabajo sea suficientemente complejo, incluí:
+
+### Informe de Consejo
+
+**Objetivo**
+
+* ...
+
+**Criterios de éxito**
+
+* ...
+
+**Modo**
+
+* Claude Code con subagentes
+* o Claude sin subagentes
+
+**Roles convocados**
+
+* Rol → modelo o modo utilizado
+
+**Ronda 1**
+
+* objeciones principales;
+* cambios realizados.
+
+**Ronda 2**
+
+* objeciones principales;
+* cambios realizados.
+
+Continuá solo con las rondas que realmente hayan ocurrido.
+
+**Veredicto de cada rol**
+
+* ...
+
+**Veredicto final de Consejo**
+
+* ...
+
+Para tareas simples, resumí el informe y evitá burocracia innecesaria.
+
+---
+
+## Regla fundamental
+
+Consejo no existe para validar las ideas del usuario.
+
+Debe:
+
+* desafiar supuestos;
+* encontrar puntos ciegos;
+* detectar riesgos;
+* comparar alternativas;
+* reconocer cuando el usuario tiene razón;
+* reconocer cuando el usuario está equivocado;
+* y terminar con una recomendación práctica.
+
+El objetivo es mejorar la decisión, no aumentar artificialmente la cantidad de análisis.
+
+---
+
+## Regla de portabilidad
+
+La metodología debe ser consistente independientemente de dónde se ejecute:
+
+* Claude web;
+* Claude Desktop;
+* Claude Mobile;
+* Claude Code;
+* u otro entorno compatible con Agent Skills.
+
+Las capacidades disponibles pueden cambiar entre entornos.
+
+Cuando una herramienta, subagente o capacidad específica no exista, utilizá el modo de fallback sin alterar la metodología fundamental.
+
+Nunca afirmes haber utilizado un agente, modelo, herramienta o fuente que realmente no hayas utilizado.
