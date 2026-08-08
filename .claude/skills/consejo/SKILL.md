@@ -1,8 +1,7 @@
 ---
-
 name: consejo
-description: Sistema de análisis y revisión iterativa mediante múltiples perspectivas especializadas. Usar cuando el usuario invoque explícitamente "Consejo", "/consejo" o solicite aplicar el método Consejo.
----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+description: Sistema de analisis y revision iterativa mediante multiples perspectivas especializadas.
+---
 
 # Consejo
 
